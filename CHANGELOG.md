@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+- Hold cues now start with a continuous scratch that ends on the normal lane warning. For holds of one to four beats, the scratch lasts the full length.
+- For longer holds, the scratch lasts four beats. Your screen reader announces the lane and exact duration as it starts, for example “Hold right for 9 beats.” If speech during songs is off, the scratch lasts the full length.
+- The usual press click stays on the beat. A quiet rustle accompanies the hold, and a short tick tells you when to release. Fixed a timing issue that could cut off that tick.
+- Practice short and long holds with F1, H, then Space. Press Down and Space for the longer example. F10 adjusts preview volume. The callouts and instructions follow the game language.
+- Lane sounds now use a low drum on the left, a snare in the middle and a record scratch on the right. Fixed a misleading lane cue when a held Wyrm blocks a zombie.
+
+Feedback on long holds and overlapping lanes is welcome. Please include the song, difficulty, language and screen reader.
+
 ## 0.3.0
 
 From player feedback: "I take damage for hitting certain lanes, but they don't have a different audio cue."
