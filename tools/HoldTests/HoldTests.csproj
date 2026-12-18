@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <NuGetAudit>false</NuGetAudit>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../RiftAccess/Gameplay/HoldPattern.cs" Link="HoldPattern.cs" />
+    <Compile Include="../../RiftAccess/Audio/HoldClock.cs" Link="HoldClock.cs" />
+  </ItemGroup>
+</Project>

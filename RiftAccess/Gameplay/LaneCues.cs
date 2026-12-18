@@ -21,7 +21,7 @@ namespace RiftAccess.Gameplay
     /// ComputeAudioQueueDelay (tempo changes, song speed), with the same latency correction AudioManager applies.
     /// Runs as a postfix of RREnemyController.UpdateSystem, which is the frame's authoritative time capsule.
     /// </summary>
-    internal static class LaneCues
+    internal static partial class LaneCues
     {
         /// <summary>Cues are handed to FMOD this long before they must sound (they are then sample-accurate).</summary>
         private const float ScheduleHorizon = 0.2f;
@@ -32,7 +32,7 @@ namespace RiftAccess.Gameplay
             public float TargetBeat;
             public int Lane;
             public string Key;
-            public float StartTime;
+            public float StartTime, ExpectedLead;
         }
 
         private sealed class EnemyState
@@ -44,14 +44,31 @@ namespace RiftAccess.Gameplay
             public readonly List<PendingCue> Played = new List<PendingCue>();
             public readonly HashSet<int> Checked = new HashSet<int>();
             public int Frame;
-            /// <summary>The hold tone, playing while the player keeps a hold note's key down.</summary>
+            public HoldPreview Preview;
+            public HoldClock Clock;
+            public float PressBeat;
+            public float HeldEnd = float.NaN;
+            public int HeldLane = -1;
+            public float AirRate;
+            /// <summary>Air marks actual key-down time only. Its DSP stop survives a successful death frame.</summary>
             public FMOD.Channel? HoldTone;
+            /// <summary>The head beat and lane the hold air was started for, and the release beat it stops at.</summary>
+            public float HoldToneBeat = float.NaN, HoldToneEnd = float.NaN;
+            public int HoldToneLane = -1;
+
+            public void ClearPreview()
+            {
+                Preview?.Cancel();
+                Preview = null;
+            }
 
             public void StopHoldTone()
             {
                 if (HoldTone == null) return;
                 CuePlayer.Stop(HoldTone);
                 HoldTone = null;
+                HoldToneBeat = HoldToneEnd = float.NaN;
+                HoldToneLane = -1;
             }
         }
 
@@ -103,8 +120,18 @@ namespace RiftAccess.Gameplay
 
         private static void Reset()
         {
+            ClearForecast();
+            HoldCalls.Reset();
+            _holdPlayer = null;
+            _searchAfter = 0f;
+            _forecastFailed = false;
+            foreach (var st in States.Values)
+            {
+                st.ClearPreview();
+                st.StopHoldTone();
+                foreach (var p in st.Pending) CueBot.OnCancel(st.Id + p.Key);
+            }
             CuePlayer.CancelAllPending();
-            foreach (var st in States.Values) st.StopHoldTone();
             States.Clear();
             SeenTypes.Clear();
             _lastBeat = float.NegativeInfinity;
@@ -114,12 +141,21 @@ namespace RiftAccess.Gameplay
         {
             try
             {
+                DirectionCues.PauseHolds();
+                PauseForecast();
                 // Unstarted cues would sound over the pause menu; drop them and let them be scheduled again later.
                 foreach (var st in States.Values)
                 {
+                    st.Clock?.Reset();
+                    st.Preview?.Cancel();
                     st.StopHoldTone();
                     foreach (var p in st.Pending)
-                        if (CuePlayer.Cancel(p.Handle)) st.Done.Remove(p.Key);
+                    {
+                        if (!CuePlayer.Cancel(p.Handle)) continue;
+                        st.Done.Remove(p.Key);
+                        st.Played.Remove(p);
+                        CueBot.OnCancel(st.Id + p.Key);
+                    }
                     st.Pending.Clear();
                 }
             }
@@ -150,6 +186,8 @@ namespace RiftAccess.Gameplay
             int columns = 3;
             try { var g = _grid(controller); if (g != null && g.NumColumns > 0) columns = g.NumColumns; } catch { }
 
+            HoldCalls.Begin();
+            ForeseeHolds(controller, ftc, columns);
             for (int i = 0; i < enemies.Count; i++)
             {
                 RREnemy e = enemies[i];
@@ -158,45 +196,44 @@ namespace RiftAccess.Gameplay
                 if (!States.TryGetValue(id, out var st)) { st = new EnemyState { Id = id }; States[id] = st; }
                 st.Frame = _frame;
 
-                if (e.IsDying || !e.ShouldSpoofInputForEnemy() || !e.ShouldQueueSounds()) { st.StopHoldTone(); Targets.Clear(); CancelStale(st, Targets, -1); continue; }
+                if (!ModConfig.CuesEnabled.Value || e.IsDying || !e.ShouldSpoofInputForEnemy() || !e.ShouldQueueSounds())
+                {
+                    Retire(st, now, ModConfig.CuesEnabled.Value);
+                    continue;
+                }
                 if (CueCheck.Enabled) CheckHitWindow(controller, ftc, e, st);
 
                 if (SeenTypes.Add(e.EnemyTypeId) && StageWatcher.SpeechAllowed)
                 {
-                    if (ModConfig.AnnounceNewEnemies.Value) Speech.SayEvent(RuleWatcher.EnemyName(e.DisplayName));
+                    if (ModConfig.AnnounceNewEnemies.Value) Speech.SayEvent(RuleWatcher.EnemyName(e.DisplayName), !HoldCallNear());
                     // The first hold note of the session gets a reminder of how holds sound.
-                    if (e.IsHoldNote && ModConfig.CuesEnabled.Value && !_holdHintGiven)
+                    // Leave the count audible. The Wyrm lesson and F1 teach it outside of play.
+                    if (e.IsHoldNote && ModConfig.HoldPreviewVolume.Value <= 0 && !_holdHintGiven)
                     {
                         _holdHintGiven = true;
                         Speech.SayEvent(Loc.T("hint.hold"));
                     }
                 }
 
-                if (!ModConfig.CuesEnabled.Value) continue;
-                int lane = PredictLane(e, columns);
-
+                int lane = PredictLane(e, columns, enemies);
+                if (e.IsHoldNote && st.Clock == null) st.Clock = new HoldClock();
                 if (e.IsHoldNote && e.IsBeingHeld)
                 {
-                    Targets.Clear();
-                    CancelStale(st, Targets, lane);
-                    float end = e.GetLastHoldBeatNumber();
-                    if (st.HoldTone == null && ModConfig.HoldTone.Value && IsFinite(end) && end > now)
-                    {
-                        // From the press until the release beat (or until the key comes up early).
-                        Place(lane, columns, out float pan, out _, out float pitch);
-                        float stop = SecondsUntil(controller, ftc, end) + ModConfig.TimingOffsetMs.Value / 1000f
-                                     - (LatencyManager.AudioLatencyOffset - LatencyManager.VideoLatencyOffset);
-                        if (stop > 0.05f)
-                        {
-                            st.HoldTone = CuePlayer.PlayLoop("hold_loop", 0f, stop, pan, ModConfig.CueVolume.Value / 100f * 0.7f, pitch * LoopPitch(lane, columns));
-                            Plugin.LogDebug($"hold tone lane={lane} for {stop:0.000}s ({st.Id})");
-                        }
-                    }
-                    if (ModConfig.HoldReleaseCue.Value && end > now)
-                        Consider(controller, ftc, st, "rel", end, 0f, lane, columns, "release", 1f);
+                    WhileHeld(controller, ftc, st, e, lane, columns);
                     continue;
                 }
-                st.StopHoldTone();
+
+                // Releasing early or missing the head must not produce a success pop. A release
+                // exactly on the last beat can also clear IsBeingHeld before the next DSP block.
+                if (IsFinite(st.HeldEnd))
+                {
+                    Retire(st, now, true);
+                    if (now < st.HeldEnd - 0.001f) st.HeldEnd = float.NaN;
+                    continue;
+                }
+                if (st.HoldTone != null && (!e.IsHoldNote || !ModConfig.HoldTone.Value || st.HoldToneLane != lane
+                    || SecondsUntil(controller, ftc, st.HoldToneBeat) < -0.22f))
+                    st.StopHoldTone();
 
                 // This hit and every further hit the enemy still needs: the game gives the spacing of the next one
                 // (ExpectedFollowUpActionTrueBeatNumber); the rest follow at the same spacing, one per remaining health.
@@ -216,33 +253,178 @@ namespace RiftAccess.Gameplay
                     }
                 }
                 CancelStale(st, Targets, lane);
-
                 string kind = e.IsHoldNote ? "hold" : (e.IsHealthItem && ModConfig.HealthItemCue.Value ? "heart" : "tap");
+                bool counted = false;
+                if (e.IsHoldNote && Targets.Count > 0 && Targets[0].Key > now)
+                {
+                    float head = Targets[0].Key;
+                    st.PressBeat = head;
+                    int beats = HoldPattern.WyrmBeats(HoldLength(e));
+                    counted = Preview(controller, ftc, st, head, lane, columns, beats);
+                    if (st.HoldTone != null && !Near(st.HoldToneBeat, head)) st.StopHoldTone();
+                    float start = ToneSeconds(controller, ftc, head);
+                    if (ModConfig.HoldTone.Value && st.HoldTone == null && start <= ScheduleHorizon)
+                        StartHoldTone(controller, ftc, st, head, head + beats, lane, columns, start);
+                }
+                else st.ClearPreview();
+
                 foreach (var t in Targets)
-                    if (t.Key > now) CueHit(controller, ftc, st, t.Key, t.Value, columns, kind);
+                    if (t.Key > now) CueHit(controller, ftc, st, t.Key, t.Value, columns, kind, counted);
             }
+
+            HoldCalls.Flush();
 
             // Forget enemies that left the board.
             Gone.Clear();
             foreach (var kv in States) if (kv.Value.Frame != _frame) Gone.Add(kv.Key);
             foreach (var id in Gone)
             {
-                States[id].StopHoldTone();
+                Retire(States[id], now, ModConfig.CuesEnabled.Value);
                 if (CueCheck.Enabled) CheckPhantoms(States[id], float.PositiveInfinity);
                 States.Remove(id);
             }
             if (CueCheck.Enabled) foreach (var st in States.Values) CheckPhantoms(st, now);
         }
 
-        private static void CueHit(RREnemyController c, FmodTimeCapsule ftc, EnemyState st, float hitBeat, int lane, int columns, string kind)
+        // Only queried at the instant vibe becomes available. The game's own voice line
+        // also plays at this point, so avoid adding a loud pitched chime to a live count.
+        internal static bool ReadyChimeOverlapsPreview()
+        {
+            if (_controller == null || !ModConfig.CuesEnabled.Value || ModConfig.HoldPreviewVolume.Value <= 0) return false;
+            bool Intersects(HoldPreview p) => p != null && p.OverlapsChime(
+                ToneSeconds(_controller, LastCapsule, p.Pattern.Start),
+                ToneSeconds(_controller, LastCapsule, p.Pattern.Warning));
+            foreach (var st in States.Values) if (Intersects(st.Preview)) return true;
+            foreach (var item in Future) if (Intersects(item.Preview)) return true;
+            return false;
+        }
+
+        // Reserve room ahead of a call so a combo milestone cannot get queued
+        // immediately in front of it. Damage and other urgent warnings stay on.
+        internal static bool HoldCallNear()
+        {
+            if (_controller == null || !HoldCalls.Enabled || !ModConfig.CuesEnabled.Value) return false;
+            if (HoldCalls.Reserved) return true;
+            bool NearCall(HoldPreview p)
+            {
+                if (p == null || !p.Pattern.Announce) return false;
+                float delay = ToneSeconds(_controller, LastCapsule, p.Pattern.Start);
+                return delay >= -1.2f && delay <= 1.15f;
+            }
+            foreach (var st in States.Values) if (NearCall(st.Preview)) return true;
+            foreach (var item in Future) if (NearCall(item.Preview)) return true;
+            return false;
+        }
+
+        private static void UpdatePreview(RREnemyController c, FmodTimeCapsule ftc, HoldPreview p, string side, float pan, int columns)
+        {
+            var a = p.Pattern;
+            float beat = BeatSeconds(c, ftc, Math.Max(ftc.TrueBeatNumber, a.Start));
+            p.Update(ToneSeconds(c, ftc, a.Start), ToneSeconds(c, ftc, a.Warning),
+                ToneSeconds(c, ftc, a.Head), beat, side, pan, ftc.TrueBeatNumber - a.Start - TimingCorrection / beat, columns);
+        }
+
+        private static bool Preview(RREnemyController c, FmodTimeCapsule ftc, EnemyState st,
+                                    float head, int lane, int columns, int beats)
+        {
+            Place(lane, columns, out float pan, out string side, out _);
+            if (!HoldCues.CanCount(side)) { st.ClearPreview(); return false; }
+            float lead = Math.Max(0f, ModConfig.LeadBeats.Value);
+            if (st.Preview == null || !st.Preview.Matches(head, lead, lane))
+            {
+                st.ClearPreview();
+                st.Preview = ClaimPreview(head, lead, lane, beats, st.Clock);
+                st.Clock = st.Preview.Clock;
+            }
+            UpdatePreview(c, ftc, st.Preview, side, pan, columns);
+            return true;
+        }
+
+        // Death and the final scored segment happen on the same beat. The audio device may
+        // still be a buffer behind. Let the already scheduled stop and pop finish in that case.
+        private static void Retire(EnemyState st, float now, bool enabled)
+        {
+            st.ClearPreview();
+            bool complete = enabled && IsFinite(st.HeldEnd) && now >= st.HeldEnd - 0.001f;
+            if (!complete) st.StopHoldTone();
+            Targets.Clear();
+            CancelStale(st, Targets, complete ? st.HeldLane : -1,
+                        complete && ModConfig.HoldReleaseCue.Value ? st.HeldEnd : float.NaN);
+        }
+
+        private static void WhileHeld(RREnemyController c, FmodTimeCapsule ftc, EnemyState st, RREnemy e, int lane, int columns)
+        {
+            st.ClearPreview();
+            float end = e.GetLastHoldBeatNumber();
+            if (!IsFinite(end)) { Retire(st, ftc.TrueBeatNumber, false); return; }
+            st.HeldEnd = end;
+            st.HeldLane = lane;
+            float head = end - HoldPattern.WyrmBeats(HoldLength(e));
+            st.PressBeat = head;
+            Targets.Clear();
+            CancelStale(st, Targets, lane, ModConfig.HoldReleaseCue.Value ? end : float.NaN, head);
+            // A slightly early press must not swallow a click scheduled for the actual beat.
+            if (ModConfig.HitClick.Value && ToneSeconds(c, ftc, head) >= 0f)
+                Consider(c, ftc, st, "click", head, 0f, lane, columns, "click", 0.6f);
+            if (!ModConfig.HoldTone.Value || st.HoldToneLane != lane) st.StopHoldTone();
+            if (ModConfig.HoldTone.Value && end > ftc.TrueBeatNumber)
+            {
+                if (st.HoldTone == null)
+                    StartHoldTone(c, ftc, st, head, end, lane, columns, ToneSeconds(c, ftc, head));
+                else
+                {
+                    float rate = HoldCues.Rate(BeatSeconds(c, ftc, ftc.TrueBeatNumber));
+                    if (st.AirRate > 0f && Math.Abs(st.AirRate - rate) > 0.003f)
+                    {
+                        st.HoldTone.Value.setPitch(rate);
+                        st.AirRate = rate;
+                    }
+                    if (!Near(st.HoldToneEnd, end) && CuePlayer.SetLoopEnd(st.HoldTone, ToneSeconds(c, ftc, end)))
+                        st.HoldToneEnd = end;
+                }
+            }
+            if (ModConfig.HoldReleaseCue.Value)
+                Consider(c, ftc, st, "rel", end, 0f, lane, columns, "release", 1f);
+        }
+
+        private static void CueHit(RREnemyController c, FmodTimeCapsule ftc, EnemyState st, float hitBeat, int lane, int columns, string kind, bool counted)
         {
             float lead = Math.Max(0f, ModConfig.LeadBeats.Value);
             Consider(c, ftc, st, "main", hitBeat, lead, lane, columns, kind, 1f);
-            int count = ModConfig.CountIn.Value;
+            int count = counted ? 0 : ModConfig.CountIn.Value;
             for (int k = 1; k <= count; k++)
                 Consider(c, ftc, st, "count" + k, hitBeat, lead + k, lane, columns, "tap", 0.5f);
             if (ModConfig.HitClick.Value)
                 Consider(c, ftc, st, "click", hitBeat, 0f, lane, columns, "click", 0.6f);
+        }
+
+        /// <summary>Seconds from now until a beat sounds, with the same latency correction as the cues.</summary>
+        internal static float TimingCorrection => ModConfig.TimingOffsetMs.Value / 1000f
+            - (LatencyManager.AudioLatencyOffset - LatencyManager.VideoLatencyOffset);
+
+        private static float ToneSeconds(RREnemyController c, FmodTimeCapsule ftc, float beat) =>
+            SecondsUntil(c, ftc, beat) + TimingCorrection;
+
+        private static float BeatSeconds(RREnemyController c, FmodTimeCapsule ftc, float beat) =>
+            Math.Max(0.05f, SecondsUntil(c, ftc, beat + 1f) - SecondsUntil(c, ftc, beat));
+
+        /// <summary>The hold air in the hold note's lane, from startSeconds until the release beat.</summary>
+        private static void StartHoldTone(RREnemyController c, FmodTimeCapsule ftc, EnemyState st, float headBeat, float endBeat,
+                                          int lane, int columns, float startSeconds)
+        {
+            float stop = ToneSeconds(c, ftc, endBeat);
+            startSeconds = Math.Max(0f, startSeconds);
+            if (stop - startSeconds < 0.05f) return;
+            Place(lane, columns, out float pan, out string side, out _);
+            float beat = BeatSeconds(c, ftc, Math.Max(headBeat, ftc.TrueBeatNumber));
+            float phase = Math.Max(0f, ftc.TrueBeatNumber - headBeat - TimingCorrection / beat);
+            st.HoldTone = HoldCues.Air(side, pan, startSeconds, stop, beat, phase, st.Clock);
+            st.AirRate = CuePlayer.Has("touch_" + side) ? HoldCues.Rate(beat) : 0f;
+            if (st.HoldTone == null) return;
+            st.HoldToneBeat = headBeat;
+            st.HoldToneEnd = endBeat;
+            st.HoldToneLane = lane;
+            Plugin.LogDebug($"hold air lane={lane} from {startSeconds:0.000}s to {stop:0.000}s, head {headBeat:0.00} end {endBeat:0.00} ({st.Id})");
         }
 
         /// <summary>Schedules one cue for (enemy, target beat, role) once, when it comes within the horizon.</summary>
@@ -253,9 +435,13 @@ namespace RiftAccess.Gameplay
             if (st.Done.Contains(key)) return;
 
             float cueBeat = targetBeat - leadBeats;
-            float delay = SecondsUntil(c, ftc, cueBeat) + ModConfig.TimingOffsetMs.Value / 1000f
-                          - (LatencyManager.AudioLatencyOffset - LatencyManager.VideoLatencyOffset);
-            if (delay > ScheduleHorizon) return;
+            float nominalDelay = ToneSeconds(c, ftc, cueBeat);
+            float delay = nominalDelay;
+            // A positive calibration can put the press click or release beyond the
+            // enemy's lifetime. Queue it while the game can still identify its lane.
+            float horizon = role == "rel" || role == "click"
+                ? ScheduleHorizon + Math.Max(0f, TimingCorrection) : ScheduleHorizon;
+            if (delay > horizon) return;
             st.Done.Add(key);
 
             if (delay < -0.04f)
@@ -267,18 +453,34 @@ namespace RiftAccess.Gameplay
             }
 
             Place(lane, columns, out float pan, out string side, out float pitch);
-            string sound = kind == "click" ? "click" : kind + "_" + side;
+            string sound = kind == "click" ? "click" : kind == "release" ? HoldCues.Release(side) : kind + "_" + side;
+            if (kind == "release") volumeScale *= .8f;
             float vol = ModConfig.CueVolume.Value / 100f * volumeScale;
 
-            var handle = CuePlayer.Play(sound, Math.Max(0f, delay), pan, vol, pitch);
-            float start = UnityEngine.Time.unscaledTime + Math.Max(0f, delay);
+            float toPress = st.Clock != null ? ToneSeconds(c, ftc, st.PressBeat) - delay : 0f;
+            var handle = CuePlayer.Play(sound, Math.Max(0f, delay), pan, vol, pitch, st.Clock, toPress);
+            if (role == "main" && kind == "hold") st.Preview?.EndAt(handle);
+            if (role == "rel" && handle != null && handle.StartClock != 0 && st.HoldTone.HasValue)
+                CuePlayer.AlignLoopEnd(st.HoldTone.Value, handle.StartClock);
+            float start = UnityEngine.Time.unscaledTime + (handle?.StartDelay ?? Math.Max(0f, delay));
             var pc = new PendingCue { Handle = handle, TargetBeat = targetBeat, Lane = lane, Key = key, StartTime = start };
             if (handle != null && !handle.Started) st.Pending.Add(pc);
             if (role == "main" || role == "rel")
             {
                 if (role == "main") st.Played.Add(pc);
                 // What a player knows from this sound: the lane, and that the key is due one lead after it starts.
-                CueBot.OnCue(st.Id + key, lane, columns, kind, start + (SecondsUntil(c, ftc, targetBeat) - Math.Max(0f, delay)));
+                // The debug bot used to let go after 12 s, even for a longer preview. Its
+                // backup release uses the length conveyed by the scratch or the call.
+                float press = SecondsUntil(c, ftc, targetBeat);
+                // Compare against the calibrated request made for this note, including
+                // the configured offset. Keep the actual FMOD start for the diagnostic.
+                pc.ExpectedLead = press - nominalDelay;
+                float countedSeconds = 0f;
+                if (CueBot.Active && role == "main" && kind == "hold" && st.Preview != null &&
+                    st.Preview.QueuedBeats > 0 && st.Preview.QueuedBeats == st.Preview.Pattern.Beats)
+                    countedSeconds = SecondsUntil(c, ftc, targetBeat + st.Preview.QueuedBeats) - press;
+                if (handle != null) CueBot.OnCue(st.Id + key, lane, columns, kind,
+                    UnityEngine.Time.unscaledTime + press, countedSeconds);
             }
             Plugin.LogDebug($"cue {sound} {role} hit={targetBeat:0.00} lane={lane} in {delay:0.000}s ({st.Id})");
         }
@@ -295,7 +497,7 @@ namespace RiftAccess.Gameplay
             if (ModConfig.LanePitch.Value && Math.Abs(rel) > 1.01f) pitch = (float)Math.Pow(2, Math.Sign(rel) * 2 / 12.0);
         }
 
-        /// <summary>The hold tone is one file (the middle lane's note): a fifth down on the left, a fifth up on the right.</summary>
+        /// <summary>Fallback pitch for older packs with one air loop and no lane-specific breath samples.</summary>
         internal static float LoopPitch(int lane, int columns)
         {
             if (!ModConfig.LanePitch.Value) return 1f;
@@ -308,13 +510,21 @@ namespace RiftAccess.Gameplay
         private static readonly List<KeyValuePair<float, int>> Targets = new List<KeyValuePair<float, int>>();
 
         /// <summary>Cancels unstarted cues whose enemy changed lane or no longer needs a hit at that beat.</summary>
-        private static void CancelStale(EnemyState st, List<KeyValuePair<float, int>> targets, int lane)
+        private static void CancelStale(EnemyState st, List<KeyValuePair<float, int>> targets, int lane,
+                                        float release = float.NaN, float click = float.NaN)
         {
             for (int i = st.Pending.Count - 1; i >= 0; i--)
             {
                 var pc = st.Pending[i];
                 if (pc.Handle.Started) { st.Pending.RemoveAt(i); continue; }
-                bool ok = pc.Key.StartsWith("rel") && pc.Lane == lane;
+                bool ok = pc.Lane == lane && ((Near(pc.TargetBeat, release) && pc.Key.StartsWith("rel|", StringComparison.Ordinal))
+                    || (Near(pc.TargetBeat, click) && pc.Key.StartsWith("click|", StringComparison.Ordinal)));
+                // The hit can retire or move the enemy while the mixer is still a block
+                // behind. A press marker already due (or within 10 ms) belongs to that
+                // hit. Keep cancelling future predictions, disabled cues and pause/seek.
+                if (pc.Key.StartsWith("click|", StringComparison.Ordinal) && ModConfig.CuesEnabled.Value
+                    && ModConfig.HitClick.Value && (_lastBeat >= pc.TargetBeat || pc.StartTime <= LastUpdateTime + 0.010f))
+                    ok = true;
                 foreach (var t in targets) if (Near(pc.TargetBeat, t.Key) && pc.Lane == t.Value) ok = true;
                 if (ok) continue;
                 if (CuePlayer.Cancel(pc.Handle))
@@ -355,8 +565,8 @@ namespace RiftAccess.Gameplay
             if (heard != null && heard.Lane == lane && wrong > 0) CueCheck.RecordExtra(e.DisplayName, target, lane, "earlier cue in another lane");
             else if (count > 1 && wrong == 0) CueCheck.RecordExtra(e.DisplayName, target, lane, "cued " + count + " times");
             float hitTime = UnityEngine.Time.unscaledTime + SecondsUntil(c, ftc, target);
-            float expectedLead = SecondsUntil(c, ftc, target) - SecondsUntil(c, ftc, target - Math.Max(0f, ModConfig.LeadBeats.Value));
-            CueCheck.Record(e.DisplayName, target, lane, heard?.Lane ?? -1, heard != null ? hitTime - heard.StartTime : -1f, expectedLead);
+            CueCheck.Record(e.DisplayName, target, lane, heard?.Lane ?? -1,
+                            heard != null ? hitTime - heard.StartTime : -1f, heard?.ExpectedLead ?? 0f);
         }
 
         /// <summary>Cue check: main cues that sounded for a hit whose window never opened (the enemy came at
@@ -382,7 +592,7 @@ namespace RiftAccess.Gameplay
         /// diagonally per row, bouncing off the edges (or wrapping). Further hits: PredictFollowLane. Collisions can
         /// still change a lane at the last moment; a cue that has not started yet is then moved.
         /// </summary>
-        private static int PredictLane(RREnemy e, int columns)
+        private static int PredictLane(RREnemy e, int columns, List<RREnemy> enemies)
         {
             int x = e.TargetGridPosition.x;
             bool wrap = e.ShouldWrapAroundGrid;
@@ -391,9 +601,30 @@ namespace RiftAccess.Gameplay
             if (e is RRZombieEnemy && !e.IsBeingPushed && !e.IsBeingTeleported && !e.IsHitWindowActive && !e.IsPerformingHitMovement)
             {
                 int rows = e.TargetGridPosition.y - RRGridView.HOME_ROW_COORD.y;
-                for (int i = 0; i < rows && i < 16; i++) x = Step(x, ref dir, columns, wrap);
+                for (int i = 0; i < rows && i < 16; i++)
+                {
+                    int from = x;
+                    x = Step(from, ref dir, columns, wrap);
+                    // A held Wyrm blocks the action row. When a zombie's last step is
+                    // resolved on the prompt beat, waiting for the engine's next frame
+                    // can play a tap in the lane the player is still holding.
+                    if (i != rows - 1 || !HeldThrough(enemies, x, e.NextActionRowTrueBeatNumber)) continue;
+                    int other = from - dir;
+                    if (wrap) other = (other + columns) % columns;
+                    x = other >= 0 && other < columns && !HeldThrough(enemies, other, e.NextActionRowTrueBeatNumber)
+                        ? other : from;
+                }
             }
             return x;
+        }
+
+        private static bool HeldThrough(List<RREnemy> enemies, int lane, float beat)
+        {
+            foreach (var other in enemies)
+                if (other != null && !other.IsDying && other.IsHoldNote && other.IsBeingHeld
+                    && other.TargetGridPosition.x == lane && other.GetLastHoldBeatNumber() > beat + 0.001f)
+                    return true;
+            return false;
         }
 
         /// <summary>

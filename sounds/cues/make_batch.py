@@ -1,95 +1,105 @@
 """Writes batch.json for genny-reloaded: the Rift Access cue set.
 
+Lane cues have no pitch (drums, scrapes, noise) so they never clash with the song's key.
 Families (each one its own timbre, so the kind of cue is clear even in mono):
-  tap_*      short hit, press now+lead. Each lane its own voice and pitch: left marimba A4 (wood),
-             middle kalimba E5 (tine), right steel drum B5 (metal).
-  heart_*    the lane's tap (one note) + a high sparkle above every lane pitch: food and hearts.
-  hold_*     reed organ (accordion) at the lane pitch with a wooden attack, sustained and swelling:
-             a hold note starts here. hold_loop plays while the key is held.
-  release_*  a bubble pop with a quick upward flick: let go now.
-  dodge_*    a noise whoosh with a low buzz: boss attack, dodge.
-  *_up / *_down  boss and minigame directions without a lane: the middle sound with a rising or falling glide.
+  tap_*      short hit, press now+lead. Each lane its own drum: left a low tom + djembe bass thump (all
+             below 1.5 kHz), middle a cajon slap with snare wires, right a high vinyl-style scratch
+             (forward and back sweep of noise, all above 1.5 kHz): three separate bands.
+  heart_*    the lane's tap + a tambourine shake: food and hearts.
+  hold_*     the lane tap with a rush of air to identify the hold warning.
+  hold_loop and release_* are fallbacks. See sounds/hold-preview/render.py for the
+             advance scratch, quiet held layer and release tick.
+  dodge_*    a noise whoosh with the lane's drum under it: boss attack, dodge.
+  *_up / *_down  boss and minigame directions without a lane: the middle sound with a rising or falling zipper.
   click, vibe_ready, warning, vibe_on, locked / unlocked (the game's input lockout).
 Run: python sounds/cues/make_batch.py && genny-reloaded render sounds/cues/batch.json --quiet
 """
 import json, os
 
-LANES = {"left": "A4", "mid": "E5", "right": "B5"}
-HZ = {"left": 440, "mid": 659, "right": 988}
+LANES = ("left", "mid", "right")
 FADE = lambda out: {"type": "fade", "out": out}
 MONO = {"type": "mono"}
 
 
+def scratch(at=0.0, gain=1.0):
+    """A record scratch: bandpassed noise swept up (forward) then down (back)."""
+    def half(t, dur, a, b, g):
+        return {"type": "sfx", "kind": "noise", "at": t, "gain": g,
+                "params": {"dur": dur, "color": "white", "attack": 0.002},
+                "fx": [{"type": "sweep", "kind": "bandpass", "start": a, "end": b, "q": 2.5},
+                       {"type": "highpass", "cutoff": 1500, "order": 2}, FADE(0.015)]}
+    return [half(at, 0.06, 1700, 3800, gain), half(at + 0.065, 0.07, 3400, 1600, gain * 0.85)]
+
+
 def tap_layers(side):
-    n = LANES[side]
     if side == "left":
-        return [{"type": "synth", "inst": "marimba", "notes": n, "dur": 0.25, "vel": 0.95, "params": {"decay": 1.2}},
-                {"type": "synth", "inst": "marimba", "notes": "A5", "dur": 0.2, "vel": 0.5, "gain": 0.3},
-                {"type": "drum", "kind": "woodblock", "params": {"tune": 700}, "gain": 0.35}]
+        low = [{"type": "lowpass", "cutoff": 1500}]
+        return [{"type": "drum", "kind": "kit_tom_low", "fx": low},
+                {"type": "drum", "kind": "djembe", "params": {"stroke": "bass"}, "gain": 0.25, "fx": low}]
     if side == "mid":
-        return [{"type": "synth", "inst": "kalimba", "notes": n, "dur": 0.2, "vel": 0.9},
-                {"type": "drum", "kind": "rim", "gain": 0.3}]
-    return [{"type": "synth", "inst": "steel_drum", "notes": n, "dur": 0.2, "vel": 0.8},
-            {"type": "drum", "kind": "clave", "params": {"tune": 1600}, "gain": 0.25}]
+        return [{"type": "drum", "kind": "cajon", "params": {"stroke": "snare"}}]
+    return scratch()
 
 
-def glide(direction, base_hz, gain=0.55, at=0.0):
-    lo, hi = base_hz * 0.75, base_hz * 1.6
-    kind = "sweep_up" if direction == "up" else "sweep_down"
-    a, b = (lo, hi) if direction == "up" else (hi, lo)
-    return {"type": "sfx", "kind": kind, "at": at, "gain": gain,
-            "params": {"start": round(a), "end": round(b), "dur": 0.13, "wave": "triangle"},
-            "fx": [FADE(0.05)]}
+def zipper(direction, gain=0.6, at=0.02):
+    return {"type": "sfx", "kind": "zipper", "at": at, "gain": gain,
+            "params": {"direction": direction, "dur": 0.16}, "fx": [FADE(0.04)]}
 
+
+def air_in(at=0.04, gain=0.7):
+    """The start of the hold's air: a quick rising rush that the hold_loop carries on."""
+    return {"type": "sfx", "kind": "whoosh", "at": at, "gain": gain,
+            "params": {"dur": 0.3, "low": 500, "high": 2200, "direction": "up"},
+            "fx": [{"type": "bandpass", "center": 1300, "q": 0.8}]}
+
+
+def let_go(side):
+    """Let go: a cork pop and a bright double tick (the air stops at the same moment)."""
+    pop = {"left": 380, "mid": 560, "right": 800}[side]
+    tick = {"left": 1800, "mid": 2400, "right": 3000}[side]
+    return [{"type": "sfx", "kind": "pop", "params": {"freq": pop}, "gain": 1.0},
+            {"type": "sfx", "kind": "blip", "at": 0.03, "params": {"freq": tick, "dur": 0.035}, "gain": 0.45},
+            {"type": "sfx", "kind": "blip", "at": 0.09, "params": {"freq": round(tick * 1.5), "dur": 0.035}, "gain": 0.4}]
 
 sounds = []
 for side in LANES:
-    sounds.append({"out": f"tap_{side}.wav", "duration": 0.32, "layers": tap_layers(side), "fx": [FADE(0.2), MONO]})
-    sounds.append({"out": f"heart_{side}.wav", "duration": 0.7,
+    sounds.append({"out": f"tap_{side}.wav", "duration": 0.32, "layers": tap_layers(side), "fx": [FADE(0.15), MONO]})
+    sounds.append({"out": f"heart_{side}.wav", "duration": 0.6,
                    "layers": tap_layers(side) + [
-                       {"type": "sfx", "kind": "magic", "at": 0.04, "gain": 0.45,
-                        "params": {"dur": 0.5, "density": 16, "freq": "C7"}, "fx": [{"type": "lowpass", "cutoff": 4500}]}],
-                   "fx": [{"type": "reverb", "mix": 0.12, "size": 0.3}, FADE(0.25), MONO]})
-    sounds.append({"out": f"hold_{side}.wav", "duration": 0.75,
-                   "layers": [{"type": "drum", "kind": "woodblock", "params": {"tune": 900}, "gain": 0.35},
-                              {"type": "synth", "inst": "accordion", "notes": LANES[side], "dur": 0.7, "vel": 0.85,
-                               "fx": [{"type": "tremolo", "rate": 9, "depth": 0.25}]}],
-                   "fx": [{"type": "lowpass", "cutoff": 4500}, FADE(0.15), MONO]})
-    sounds.append({"out": f"release_{side}.wav", "duration": 0.25,
-                   "layers": [{"type": "sfx", "kind": "pop", "params": {"freq": HZ[side] * 0.6}, "gain": 0.9},
-                              {"type": "sfx", "kind": "sweep_up", "gain": 0.4,
-                               "params": {"start": round(HZ[side] * 0.5), "end": round(HZ[side] * 1.5), "dur": 0.07, "wave": "sine"}}],
+                       {"type": "drum", "kind": "tambourine", "at": 0.05, "gain": 0.55, "params": {"decay": 0.35},
+                        "fx": [{"type": "lowpass", "cutoff": 5000}]}],
+                   "fx": [{"type": "lowpass", "cutoff": 4500}, {"type": "reverb", "mix": 0.1, "size": 0.3}, FADE(0.2), MONO]})
+    sounds.append({"out": f"hold_{side}.wav", "duration": 0.4, "layers": tap_layers(side) + [air_in()],
                    "fx": [FADE(0.1), MONO]})
-    tone = {"left": "A3", "mid": "E4", "right": "B4"}[side]
+    sounds.append({"out": f"release_{side}.wav", "duration": 0.25, "layers": let_go(side),
+                   "fx": [{"type": "lowpass", "cutoff": 5000}, FADE(0.08), MONO]})
     sounds.append({"out": f"dodge_{side}.wav", "duration": 0.4,
-                   "layers": [{"type": "sfx", "kind": "whoosh", "params": {"dur": 0.25, "low": 250, "high": 2400}, "gain": 0.8},
-                              {"type": "synth", "inst": "square_lead", "notes": tone, "dur": 0.14, "vel": 0.5, "gain": 0.45,
-                               "fx": [{"type": "lowpass", "cutoff": 1500}]}],
+                   "layers": [{"type": "sfx", "kind": "whoosh", "params": {"dur": 0.25, "low": 250, "high": 2400}, "gain": 0.8}]
+                             + [dict(l, gain=round(l.get("gain", 1.0) * 0.5, 3)) for l in tap_layers(side)],
                    "fx": [FADE(0.15), MONO]})
 
-# Directions without a lane (boss battles, minigames): the middle sound plus a rising or falling glide.
+# Directions without a lane (boss battles, minigames): the middle sound plus a rising or falling zipper.
 for d in ("up", "down"):
     sounds.append({"out": f"tap_{d}.wav", "duration": 0.35,
-                   "layers": tap_layers("mid") + [glide(d, HZ["mid"], at=0.02)], "fx": [FADE(0.15), MONO]})
-    sounds.append({"out": f"hold_{d}.wav", "duration": 0.75,
-                   "layers": [{"type": "drum", "kind": "woodblock", "params": {"tune": 900}, "gain": 0.35},
-                              {"type": "synth", "inst": "accordion", "notes": "E5", "dur": 0.7, "vel": 0.85,
-                               "fx": [{"type": "tremolo", "rate": 9, "depth": 0.25}]},
-                              glide(d, HZ["mid"], gain=0.5, at=0.02)],
-                   "fx": [{"type": "lowpass", "cutoff": 4500}, FADE(0.15), MONO]})
+                   "layers": tap_layers("mid") + [zipper(d)], "fx": [FADE(0.15), MONO]})
+    sounds.append({"out": f"hold_{d}.wav", "duration": 0.45,
+                   "layers": tap_layers("mid") + [zipper(d, gain=0.5), air_in(at=0.1)],
+                   "fx": [FADE(0.15), MONO]})
     sounds.append({"out": f"dodge_{d}.wav", "duration": 0.4,
                    "layers": [{"type": "sfx", "kind": "whoosh", "params": {"dur": 0.25, "low": 250, "high": 2400, "direction": d}, "gain": 0.8},
-                              {"type": "sfx", "kind": "sweep_up" if d == "up" else "sweep_down", "gain": 0.45,
-                               "params": {"start": 220 if d == "up" else 440, "end": 440 if d == "up" else 220, "dur": 0.16, "wave": "square"},
-                               "fx": [{"type": "lowpass", "cutoff": 1500}]}],
+                              zipper(d, gain=0.45, at=0.0)],
                    "fx": [FADE(0.15), MONO]})
 
 sounds += [
-    # Plays (looped) while a hold key is down; pitched per lane at runtime.
-    {"out": "hold_loop.wav", "duration": 1.05,
-     "layers": [{"type": "synth", "inst": "harmonium", "notes": "E4", "dur": 1.4, "vel": 0.7}],
-     "fx": [{"type": "tremolo", "rate": 6, "depth": 0.3}, {"type": "lowpass", "cutoff": 2500},
-            {"type": "loop", "crossfade": 0.1}, MONO], "trim": False, "normalize": -6},
+    # Air blowing through a tube, from the hold cue until it is time to let go (looped); pulsing four times a
+    # second so it stays audible over the music. Pitched per lane at runtime (moves the air band).
+    {"out": "hold_loop.wav", "duration": 2.0,
+     "layers": [{"type": "sfx", "kind": "noise", "params": {"dur": 2.3, "color": "pink", "attack": 0.01},
+                 "fx": [{"type": "bandpass", "center": 1300, "q": 2.0}]},
+                {"type": "sfx", "kind": "wind_howl", "params": {"dur": 2.3, "gust": 0.15, "seed": 3}, "gain": 0.5,
+                 "fx": [{"type": "highpass", "cutoff": 500}]}],
+     "fx": [{"type": "tremolo", "rate": 4, "depth": 0.45}, {"type": "lowpass", "cutoff": 4000},
+            {"type": "loop", "crossfade": 0.25}, MONO], "trim": False, "max_loudness": -12},
     {"out": "click.wav", "duration": 0.12,
      "layers": [{"type": "drum", "kind": "woodblock", "params": {"tune": 1800}, "gain": 0.8},
                 {"type": "sfx", "kind": "click", "gain": 0.4}],

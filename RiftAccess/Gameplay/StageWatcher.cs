@@ -189,10 +189,14 @@ namespace RiftAccess.Gameplay
                 bool ready = _vibeMax(_stage) > 0 && !_vibeActive(_stage) && _vibe(_stage) >= _vibeMin(_stage);
                 if (ready && !_vibeReady)
                 {
-                    if (ModConfig.VibeReadyCue.Value) CuePlayer.Play("vibe_ready", 0f, 0f, ModConfig.CueVolume.Value / 100f * 0.8f);
+                    if (ModConfig.VibeReadyCue.Value)
+                    {
+                        float level = LaneCues.ReadyChimeOverlapsPreview() ? 0.35f : 0.8f;
+                        CuePlayer.Play("vibe_ready", 0f, 0f, ModConfig.CueVolume.Value / 100f * level);
+                    }
                     Plugin.LogDebug("event vibe ready");
                     CueBot.OnVibeReady();
-                    if (ModConfig.VibeReadySpeech.Value && SpeechAllowed) Speech.SayEvent(Loc.T("vibe_ready"));
+                    if (ModConfig.VibeReadySpeech.Value && SpeechAllowed) Speech.SayEvent(Loc.T("vibe_ready"), !LaneCues.HoldCallNear());
                 }
                 _vibeReady = ready;
 
@@ -202,9 +206,9 @@ namespace RiftAccess.Gameplay
                     int combo = rec.CurrentComboCount;
                     int step = ModConfig.ComboMilestone.Value;
                     if (step > 0 && combo > _lastCombo && combo / step > _lastCombo / step && SpeechAllowed)
-                        Speech.SayEvent(Loc.F("combo", combo / step * step));
+                        Speech.SayEvent(Loc.F("combo", combo / step * step), !LaneCues.HoldCallNear());
                     if (combo == 0 && _lastCombo >= 10 && ModConfig.AnnounceComboLost.Value && SpeechAllowed)
-                        Speech.SayEvent(Loc.T("combo_lost"));
+                        Speech.SayEvent(Loc.T("combo_lost"), !LaneCues.HoldCallNear());
                     _lastCombo = combo;
                 }
             }

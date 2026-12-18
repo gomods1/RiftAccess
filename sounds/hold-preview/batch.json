@@ -1,0 +1,110 @@
+{
+  "out_dir": "sounds/hold-preview/render",
+  "sr": 44100,
+  "normalize": -1,
+  "trim": false,
+  "sounds": [
+    {
+      "out": "grain_left.wav",
+      "duration": 2.08,
+      "trim": false,
+      "layers": [
+        {
+          "type": "sfx",
+          "kind": "vinyl",
+          "params": {
+            "seed": 709,
+            "crackle": 83,
+            "dur": 2.08,
+            "hiss": 0.57
+          }
+        }
+      ]
+    },
+    {
+      "out": "sand_left.wav",
+      "duration": 0.26,
+      "trim": false,
+      "layers": [
+        {
+          "type": "sfx",
+          "kind": "footfall",
+          "params": {
+            "surface": "sand",
+            "seed": 471,
+            "steps": 1,
+            "weight": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "out": "grain_mid.wav",
+      "duration": 2.08,
+      "trim": false,
+      "layers": [
+        {
+          "type": "sfx",
+          "kind": "vinyl",
+          "params": {
+            "seed": 710,
+            "crackle": 97,
+            "dur": 2.08,
+            "hiss": 0.57
+          }
+        }
+      ]
+    },
+    {
+      "out": "sand_mid.wav",
+      "duration": 0.26,
+      "trim": false,
+      "layers": [
+        {
+          "type": "sfx",
+          "kind": "footfall",
+          "params": {
+            "surface": "sand",
+            "seed": 472,
+            "steps": 1,
+            "weight": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "out": "grain_right.wav",
+      "duration": 2.08,
+      "trim": false,
+      "layers": [
+        {
+          "type": "sfx",
+          "kind": "vinyl",
+          "params": {
+            "seed": 711,
+            "crackle": 111,
+            "dur": 2.08,
+            "hiss": 0.57
+          }
+        }
+      ]
+    },
+    {
+      "out": "sand_right.wav",
+      "duration": 0.26,
+      "trim": false,
+      "layers": [
+        {
+          "type": "sfx",
+          "kind": "footfall",
+          "params": {
+            "surface": "sand",
+            "seed": 473,
+            "steps": 1,
+            "weight": 0.25
+          }
+        }
+      ]
+    }
+  ]
+}

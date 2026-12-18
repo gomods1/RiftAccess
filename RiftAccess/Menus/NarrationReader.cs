@@ -89,7 +89,8 @@ namespace RiftAccess.Menus
                 if (!_hintGiven)
                 {
                     _hintGiven = true;
-                    line += ". " + Loc.T("narration.continue");
+                    if (".!?。！？".IndexOf(line[line.Length - 1]) < 0) line += ".";
+                    line += " " + Loc.T("narration.continue");
                 }
                 Speech.SayEvent(line);
             }

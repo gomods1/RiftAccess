@@ -240,7 +240,7 @@ namespace RiftAccess.Gameplay
                 var counts = _chainCounts?.Invoke(__instance);
                 if (counts == null || !counts.TryGetValue(vibeChainStartData.vibeChainEventId, out int n) || n <= 0) return;
                 Plugin.LogDebug("event vibe chain of " + n);
-                if (ModConfig.AnnounceVibeChains.Value && StageWatcher.SpeechAllowed) Speech.SayEvent(Loc.F("chain.start", n));
+                if (ModConfig.AnnounceVibeChains.Value && StageWatcher.SpeechAllowed) Speech.SayEvent(Loc.F("chain.start", n), !LaneCues.HoldCallNear());
             }
             catch (Exception ex) { Plugin.LogDebug("Chain start: " + ex.Message); }
         }
@@ -252,7 +252,7 @@ namespace RiftAccess.Gameplay
                 bool perfect = vibeChain != null && (bool)AccessTools.Field(vibeChain.GetType(), "perfect").GetValue(vibeChain);
                 Plugin.LogDebug("event vibe chain complete" + (perfect ? " perfect" : ""));
                 if (ModConfig.AnnounceVibeChains.Value && StageWatcher.SpeechAllowed)
-                    Speech.SayEvent(Loc.T(perfect ? "chain.perfect" : "chain.done"));
+                    Speech.SayEvent(Loc.T(perfect ? "chain.perfect" : "chain.done"), !LaneCues.HoldCallNear());
             }
             catch (Exception ex) { Plugin.LogDebug("Chain success: " + ex.Message); }
         }
@@ -261,7 +261,7 @@ namespace RiftAccess.Gameplay
         {
             if (!endedByMiss) return;
             Plugin.LogDebug("event vibe chain broken");
-            if (ModConfig.AnnounceVibeChains.Value && StageWatcher.SpeechAllowed) Speech.SayEvent(Loc.T("chain.broken"));
+            if (ModConfig.AnnounceVibeChains.Value && StageWatcher.SpeechAllowed) Speech.SayEvent(Loc.T("chain.broken"), !LaneCues.HoldCallNear());
         }
 
         // ---- Modifiers ----
@@ -327,7 +327,8 @@ namespace RiftAccess.Gameplay
             try
             {
                 string s = TicToc.Localization.Localizer.GetText(key);
-                if (!string.IsNullOrEmpty(s) && s != key) return Speech.Clean(s);
+                if (!string.IsNullOrEmpty(s) && s != key && !s.StartsWith("[NO_KEY]", StringComparison.Ordinal))
+                    return Speech.Clean(s);
             }
             catch { }
             return null;
@@ -339,7 +340,11 @@ namespace RiftAccess.Gameplay
         public static string EnemyName(string displayName)
         {
             if (string.IsNullOrEmpty(displayName)) return Loc.T("hurt.monster");
-            return GameText("NavItemDisplayName_Bestiary_" + displayName.Replace(" ", "")) ?? displayName;
+            // Its internal display name and its bestiary key use different colours.
+            // Avoid spelling a missing localization key over the count in Count Funkula.
+            string id = displayName.Replace(" ", "");
+            if (id == "RedZombie") id = "YellowZombie";
+            return GameText("NavItemDisplayName_Bestiary_" + id) ?? displayName;
         }
     }
 }
