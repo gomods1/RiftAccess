@@ -25,6 +25,7 @@ namespace RiftAccess.Core
         private static string _lastEvent;
         private static float _lastEventTime;
 
+        public static bool Available => _prism != null && _prism.CanSpeak;
         public static string LastSpoken { get; private set; } = "";
 
         public static void Initialize(string pluginDir)
@@ -98,7 +99,7 @@ namespace RiftAccess.Core
         }
 
         /// <summary>Unsolicited announcement. Duplicates within a short window are dropped.</summary>
-        public static void SayEvent(string text)
+        public static void SayEvent(string text, bool speak = true)
         {
             string clean = Clean(text);
             if (clean.Length == 0) return;
@@ -108,7 +109,7 @@ namespace RiftAccess.Core
             _lastEventTime = now;
             try { _eventLog?.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + clean); } catch { }
             RiftAccess.Menus.ReviewBuffers.AddEvent(clean);
-            Say(clean);
+            if (speak) Say(clean);
         }
 
         public static void Stop() => _prism?.Stop();

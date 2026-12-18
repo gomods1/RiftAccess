@@ -23,6 +23,7 @@ namespace RiftAccess.Core
         public static ConfigEntry<bool> FollowUpCues;
         public static ConfigEntry<bool> HoldReleaseCue;
         public static ConfigEntry<bool> HoldTone;
+        public static ConfigEntry<int> HoldPreviewVolume;
         public static ConfigEntry<bool> HealthItemCue;
         public static ConfigEntry<int> MusicVolume;
 
@@ -68,7 +69,8 @@ namespace RiftAccess.Core
             TimingOffsetMs = cfg.Bind(cues, "TimingOffsetMs", 0, "Moves every cue earlier (negative) or later (positive), in milliseconds.");
             FollowUpCues = cfg.Bind(cues, "FollowUpCues", true, "Cue every hit of enemies that take several hits.");
             HoldReleaseCue = cfg.Bind(cues, "HoldReleaseCue", true, "For hold notes, play a release sound when you may let go.");
-            HoldTone = cfg.Bind(cues, "HoldTone", true, "For hold notes, play a humming tone while you keep the key down.");
+            HoldPreviewVolume = cfg.Bind(cues, "HoldPreviewVolume", 80, "Hold preview as a percent of cue volume. Over four beats, a four-beat scratch starts with the spoken lane and duration. Without speech, the scratch lasts the full length. Zero disables both parts of the preview.");
+            HoldTone = cfg.Bind(cues, "HoldTone", true, "A soft background texture from the press to the release. Independent of the advance scratch.");
             HealthItemCue = cfg.Bind(cues, "HealthItemCue", true, "Use a sparkle sound for hearts (hit them to heal).");
             MusicVolume = cfg.Bind(cues, "MusicDuck", 75, "Volume of the game's music while a song plays, in percent, to hear cues better.");
 
@@ -109,6 +111,7 @@ namespace RiftAccess.Core
             All.Add(new BoolSetting(c, "set.pitch", LanePitch));
             All.Add(new IntSetting(c, "set.offset", TimingOffsetMs, -300, 300, 10, v => v == 0 ? Loc.T("fmt.none") : Loc.F("fmt.ms", v)));
             All.Add(new BoolSetting(c, "set.followup", FollowUpCues));
+            All.Add(new IntSetting(c, "set.holdpreview", HoldPreviewVolume, 0, 150, 5, v => v == 0 ? Loc.T("off") : Loc.F("fmt.percent", v)));
             All.Add(new BoolSetting(c, "set.holdtone", HoldTone));
             All.Add(new BoolSetting(c, "set.release", HoldReleaseCue));
             All.Add(new BoolSetting(c, "set.heart", HealthItemCue));
