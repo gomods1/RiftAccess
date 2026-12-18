@@ -7,33 +7,95 @@
    "duration": 0.32,
    "layers": [
     {
-     "type": "synth",
-     "inst": "marimba",
-     "notes": "A4",
-     "dur": 0.25,
-     "vel": 0.95,
-     "params": {
-      "decay": 1.2
-     }
-    },
-    {
-     "type": "synth",
-     "inst": "marimba",
-     "notes": "A5",
-     "dur": 0.2,
-     "vel": 0.5,
-     "gain": 0.3
+     "type": "drum",
+     "kind": "kit_tom_low",
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 1500
+      }
+     ]
     },
     {
      "type": "drum",
-     "kind": "woodblock",
+     "kind": "djembe",
      "params": {
-      "tune": 700
+      "stroke": "bass"
      },
-     "gain": 0.35
+     "gain": 0.25,
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 1500
+      }
+     ]
     }
    ],
    "fx": [
+    {
+     "type": "fade",
+     "out": 0.15
+    },
+    {
+     "type": "mono"
+    }
+   ],
+   "max_loudness": -12
+  },
+  {
+   "out": "heart_left.wav",
+   "duration": 0.6,
+   "layers": [
+    {
+     "type": "drum",
+     "kind": "kit_tom_low",
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 1500
+      }
+     ]
+    },
+    {
+     "type": "drum",
+     "kind": "djembe",
+     "params": {
+      "stroke": "bass"
+     },
+     "gain": 0.25,
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 1500
+      }
+     ]
+    },
+    {
+     "type": "drum",
+     "kind": "tambourine",
+     "at": 0.05,
+     "gain": 0.55,
+     "params": {
+      "decay": 0.35
+     },
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 5000
+      }
+     ]
+    }
+   ],
+   "fx": [
+    {
+     "type": "lowpass",
+     "cutoff": 4500
+    },
+    {
+     "type": "reverb",
+     "mix": 0.1,
+     "size": 0.3
+    },
     {
      "type": "fade",
      "out": 0.2
@@ -45,104 +107,57 @@
    "max_loudness": -12
   },
   {
-   "out": "heart_left.wav",
-   "duration": 0.7,
+   "out": "hold_left.wav",
+   "duration": 0.4,
    "layers": [
     {
-     "type": "synth",
-     "inst": "marimba",
-     "notes": "A4",
-     "dur": 0.25,
-     "vel": 0.95,
-     "params": {
-      "decay": 1.2
-     }
-    },
-    {
-     "type": "synth",
-     "inst": "marimba",
-     "notes": "A5",
-     "dur": 0.2,
-     "vel": 0.5,
-     "gain": 0.3
-    },
-    {
      "type": "drum",
-     "kind": "woodblock",
-     "params": {
-      "tune": 700
-     },
-     "gain": 0.35
-    },
-    {
-     "type": "sfx",
-     "kind": "magic",
-     "at": 0.04,
-     "gain": 0.45,
-     "params": {
-      "dur": 0.5,
-      "density": 16,
-      "freq": "C7"
-     },
+     "kind": "kit_tom_low",
      "fx": [
       {
        "type": "lowpass",
-       "cutoff": 4500
+       "cutoff": 1500
       }
      ]
-    }
-   ],
-   "fx": [
-    {
-     "type": "reverb",
-     "mix": 0.12,
-     "size": 0.3
     },
-    {
-     "type": "fade",
-     "out": 0.25
-    },
-    {
-     "type": "mono"
-    }
-   ],
-   "max_loudness": -12
-  },
-  {
-   "out": "hold_left.wav",
-   "duration": 0.75,
-   "layers": [
     {
      "type": "drum",
-     "kind": "woodblock",
+     "kind": "djembe",
      "params": {
-      "tune": 900
+      "stroke": "bass"
      },
-     "gain": 0.35
-    },
-    {
-     "type": "synth",
-     "inst": "accordion",
-     "notes": "A4",
-     "dur": 0.7,
-     "vel": 0.85,
+     "gain": 0.25,
      "fx": [
       {
-       "type": "tremolo",
-       "rate": 9,
-       "depth": 0.25
+       "type": "lowpass",
+       "cutoff": 1500
+      }
+     ]
+    },
+    {
+     "type": "sfx",
+     "kind": "whoosh",
+     "at": 0.04,
+     "gain": 0.7,
+     "params": {
+      "dur": 0.3,
+      "low": 500,
+      "high": 2200,
+      "direction": "up"
+     },
+     "fx": [
+      {
+       "type": "bandpass",
+       "center": 1300,
+       "q": 0.8
       }
      ]
     }
    ],
    "fx": [
     {
-     "type": "lowpass",
-     "cutoff": 4500
-    },
-    {
      "type": "fade",
-     "out": 0.15
+     "out": 0.1
     },
     {
      "type": "mono"
@@ -158,26 +173,39 @@
      "type": "sfx",
      "kind": "pop",
      "params": {
-      "freq": 264.0
+      "freq": 380
      },
-     "gain": 0.9
+     "gain": 1.0
     },
     {
      "type": "sfx",
-     "kind": "sweep_up",
-     "gain": 0.4,
+     "kind": "blip",
+     "at": 0.03,
      "params": {
-      "start": 220,
-      "end": 660,
-      "dur": 0.07,
-      "wave": "sine"
-     }
+      "freq": 1800,
+      "dur": 0.035
+     },
+     "gain": 0.45
+    },
+    {
+     "type": "sfx",
+     "kind": "blip",
+     "at": 0.09,
+     "params": {
+      "freq": 2700,
+      "dur": 0.035
+     },
+     "gain": 0.4
     }
    ],
    "fx": [
     {
+     "type": "lowpass",
+     "cutoff": 5000
+    },
+    {
      "type": "fade",
-     "out": 0.1
+     "out": 0.08
     },
     {
      "type": "mono"
@@ -199,12 +227,23 @@
      "gain": 0.8
     },
     {
-     "type": "synth",
-     "inst": "square_lead",
-     "notes": "A3",
-     "dur": 0.14,
-     "vel": 0.5,
-     "gain": 0.45,
+     "type": "drum",
+     "kind": "kit_tom_low",
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 1500
+      }
+     ],
+     "gain": 0.5
+    },
+    {
+     "type": "drum",
+     "kind": "djembe",
+     "params": {
+      "stroke": "bass"
+     },
+     "gain": 0.125,
      "fx": [
       {
        "type": "lowpass",
@@ -229,19 +268,61 @@
    "duration": 0.32,
    "layers": [
     {
-     "type": "synth",
-     "inst": "kalimba",
-     "notes": "E5",
-     "dur": 0.2,
-     "vel": 0.9
-    },
-    {
      "type": "drum",
-     "kind": "rim",
-     "gain": 0.3
+     "kind": "cajon",
+     "params": {
+      "stroke": "snare"
+     }
     }
    ],
    "fx": [
+    {
+     "type": "fade",
+     "out": 0.15
+    },
+    {
+     "type": "mono"
+    }
+   ],
+   "max_loudness": -12
+  },
+  {
+   "out": "heart_mid.wav",
+   "duration": 0.6,
+   "layers": [
+    {
+     "type": "drum",
+     "kind": "cajon",
+     "params": {
+      "stroke": "snare"
+     }
+    },
+    {
+     "type": "drum",
+     "kind": "tambourine",
+     "at": 0.05,
+     "gain": 0.55,
+     "params": {
+      "decay": 0.35
+     },
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 5000
+      }
+     ]
+    }
+   ],
+   "fx": [
+    {
+     "type": "lowpass",
+     "cutoff": 4500
+    },
+    {
+     "type": "reverb",
+     "mix": 0.1,
+     "size": 0.3
+    },
     {
      "type": "fade",
      "out": 0.2
@@ -253,90 +334,40 @@
    "max_loudness": -12
   },
   {
-   "out": "heart_mid.wav",
-   "duration": 0.7,
+   "out": "hold_mid.wav",
+   "duration": 0.4,
    "layers": [
     {
-     "type": "synth",
-     "inst": "kalimba",
-     "notes": "E5",
-     "dur": 0.2,
-     "vel": 0.9
-    },
-    {
      "type": "drum",
-     "kind": "rim",
-     "gain": 0.3
+     "kind": "cajon",
+     "params": {
+      "stroke": "snare"
+     }
     },
     {
      "type": "sfx",
-     "kind": "magic",
+     "kind": "whoosh",
      "at": 0.04,
-     "gain": 0.45,
+     "gain": 0.7,
      "params": {
-      "dur": 0.5,
-      "density": 16,
-      "freq": "C7"
+      "dur": 0.3,
+      "low": 500,
+      "high": 2200,
+      "direction": "up"
      },
      "fx": [
       {
-       "type": "lowpass",
-       "cutoff": 4500
+       "type": "bandpass",
+       "center": 1300,
+       "q": 0.8
       }
      ]
     }
    ],
    "fx": [
     {
-     "type": "reverb",
-     "mix": 0.12,
-     "size": 0.3
-    },
-    {
      "type": "fade",
-     "out": 0.25
-    },
-    {
-     "type": "mono"
-    }
-   ],
-   "max_loudness": -12
-  },
-  {
-   "out": "hold_mid.wav",
-   "duration": 0.75,
-   "layers": [
-    {
-     "type": "drum",
-     "kind": "woodblock",
-     "params": {
-      "tune": 900
-     },
-     "gain": 0.35
-    },
-    {
-     "type": "synth",
-     "inst": "accordion",
-     "notes": "E5",
-     "dur": 0.7,
-     "vel": 0.85,
-     "fx": [
-      {
-       "type": "tremolo",
-       "rate": 9,
-       "depth": 0.25
-      }
-     ]
-    }
-   ],
-   "fx": [
-    {
-     "type": "lowpass",
-     "cutoff": 4500
-    },
-    {
-     "type": "fade",
-     "out": 0.15
+     "out": 0.1
     },
     {
      "type": "mono"
@@ -352,26 +383,39 @@
      "type": "sfx",
      "kind": "pop",
      "params": {
-      "freq": 395.4
+      "freq": 560
      },
-     "gain": 0.9
+     "gain": 1.0
     },
     {
      "type": "sfx",
-     "kind": "sweep_up",
-     "gain": 0.4,
+     "kind": "blip",
+     "at": 0.03,
      "params": {
-      "start": 330,
-      "end": 988,
-      "dur": 0.07,
-      "wave": "sine"
-     }
+      "freq": 2400,
+      "dur": 0.035
+     },
+     "gain": 0.45
+    },
+    {
+     "type": "sfx",
+     "kind": "blip",
+     "at": 0.09,
+     "params": {
+      "freq": 3600,
+      "dur": 0.035
+     },
+     "gain": 0.4
     }
    ],
    "fx": [
     {
+     "type": "lowpass",
+     "cutoff": 5000
+    },
+    {
      "type": "fade",
-     "out": 0.1
+     "out": 0.08
     },
     {
      "type": "mono"
@@ -393,18 +437,12 @@
      "gain": 0.8
     },
     {
-     "type": "synth",
-     "inst": "square_lead",
-     "notes": "E4",
-     "dur": 0.14,
-     "vel": 0.5,
-     "gain": 0.45,
-     "fx": [
-      {
-       "type": "lowpass",
-       "cutoff": 1500
-      }
-     ]
+     "type": "drum",
+     "kind": "cajon",
+     "params": {
+      "stroke": "snare"
+     },
+     "gain": 0.5
     }
    ],
    "fx": [
@@ -423,22 +461,163 @@
    "duration": 0.32,
    "layers": [
     {
-     "type": "synth",
-     "inst": "steel_drum",
-     "notes": "B5",
-     "dur": 0.2,
-     "vel": 0.8
+     "type": "sfx",
+     "kind": "noise",
+     "at": 0.0,
+     "gain": 1.0,
+     "params": {
+      "dur": 0.06,
+      "color": "white",
+      "attack": 0.002
+     },
+     "fx": [
+      {
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 1700,
+       "end": 3800,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
+      }
+     ]
     },
     {
-     "type": "drum",
-     "kind": "clave",
+     "type": "sfx",
+     "kind": "noise",
+     "at": 0.065,
+     "gain": 0.85,
      "params": {
-      "tune": 1600
+      "dur": 0.07,
+      "color": "white",
+      "attack": 0.002
      },
-     "gain": 0.25
+     "fx": [
+      {
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 3400,
+       "end": 1600,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
+      }
+     ]
     }
    ],
    "fx": [
+    {
+     "type": "fade",
+     "out": 0.15
+    },
+    {
+     "type": "mono"
+    }
+   ],
+   "max_loudness": -12
+  },
+  {
+   "out": "heart_right.wav",
+   "duration": 0.6,
+   "layers": [
+    {
+     "type": "sfx",
+     "kind": "noise",
+     "at": 0.0,
+     "gain": 1.0,
+     "params": {
+      "dur": 0.06,
+      "color": "white",
+      "attack": 0.002
+     },
+     "fx": [
+      {
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 1700,
+       "end": 3800,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
+      }
+     ]
+    },
+    {
+     "type": "sfx",
+     "kind": "noise",
+     "at": 0.065,
+     "gain": 0.85,
+     "params": {
+      "dur": 0.07,
+      "color": "white",
+      "attack": 0.002
+     },
+     "fx": [
+      {
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 3400,
+       "end": 1600,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
+      }
+     ]
+    },
+    {
+     "type": "drum",
+     "kind": "tambourine",
+     "at": 0.05,
+     "gain": 0.55,
+     "params": {
+      "decay": 0.35
+     },
+     "fx": [
+      {
+       "type": "lowpass",
+       "cutoff": 5000
+      }
+     ]
+    }
+   ],
+   "fx": [
+    {
+     "type": "lowpass",
+     "cutoff": 4500
+    },
+    {
+     "type": "reverb",
+     "mix": 0.1,
+     "size": 0.3
+    },
     {
      "type": "fade",
      "out": 0.2
@@ -450,93 +629,91 @@
    "max_loudness": -12
   },
   {
-   "out": "heart_right.wav",
-   "duration": 0.7,
+   "out": "hold_right.wav",
+   "duration": 0.4,
    "layers": [
     {
-     "type": "synth",
-     "inst": "steel_drum",
-     "notes": "B5",
-     "dur": 0.2,
-     "vel": 0.8
-    },
-    {
-     "type": "drum",
-     "kind": "clave",
+     "type": "sfx",
+     "kind": "noise",
+     "at": 0.0,
+     "gain": 1.0,
      "params": {
-      "tune": 1600
+      "dur": 0.06,
+      "color": "white",
+      "attack": 0.002
      },
-     "gain": 0.25
+     "fx": [
+      {
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 1700,
+       "end": 3800,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
+      }
+     ]
     },
     {
      "type": "sfx",
-     "kind": "magic",
+     "kind": "noise",
+     "at": 0.065,
+     "gain": 0.85,
+     "params": {
+      "dur": 0.07,
+      "color": "white",
+      "attack": 0.002
+     },
+     "fx": [
+      {
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 3400,
+       "end": 1600,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
+      }
+     ]
+    },
+    {
+     "type": "sfx",
+     "kind": "whoosh",
      "at": 0.04,
-     "gain": 0.45,
+     "gain": 0.7,
      "params": {
-      "dur": 0.5,
-      "density": 16,
-      "freq": "C7"
+      "dur": 0.3,
+      "low": 500,
+      "high": 2200,
+      "direction": "up"
      },
      "fx": [
       {
-       "type": "lowpass",
-       "cutoff": 4500
+       "type": "bandpass",
+       "center": 1300,
+       "q": 0.8
       }
      ]
     }
    ],
    "fx": [
     {
-     "type": "reverb",
-     "mix": 0.12,
-     "size": 0.3
-    },
-    {
      "type": "fade",
-     "out": 0.25
-    },
-    {
-     "type": "mono"
-    }
-   ],
-   "max_loudness": -12
-  },
-  {
-   "out": "hold_right.wav",
-   "duration": 0.75,
-   "layers": [
-    {
-     "type": "drum",
-     "kind": "woodblock",
-     "params": {
-      "tune": 900
-     },
-     "gain": 0.35
-    },
-    {
-     "type": "synth",
-     "inst": "accordion",
-     "notes": "B5",
-     "dur": 0.7,
-     "vel": 0.85,
-     "fx": [
-      {
-       "type": "tremolo",
-       "rate": 9,
-       "depth": 0.25
-      }
-     ]
-    }
-   ],
-   "fx": [
-    {
-     "type": "lowpass",
-     "cutoff": 4500
-    },
-    {
-     "type": "fade",
-     "out": 0.15
+     "out": 0.1
     },
     {
      "type": "mono"
@@ -552,26 +729,39 @@
      "type": "sfx",
      "kind": "pop",
      "params": {
-      "freq": 592.8
+      "freq": 800
      },
-     "gain": 0.9
+     "gain": 1.0
     },
     {
      "type": "sfx",
-     "kind": "sweep_up",
-     "gain": 0.4,
+     "kind": "blip",
+     "at": 0.03,
      "params": {
-      "start": 494,
-      "end": 1482,
-      "dur": 0.07,
-      "wave": "sine"
-     }
+      "freq": 3000,
+      "dur": 0.035
+     },
+     "gain": 0.45
+    },
+    {
+     "type": "sfx",
+     "kind": "blip",
+     "at": 0.09,
+     "params": {
+      "freq": 4500,
+      "dur": 0.035
+     },
+     "gain": 0.4
     }
    ],
    "fx": [
     {
+     "type": "lowpass",
+     "cutoff": 5000
+    },
+    {
      "type": "fade",
-     "out": 0.1
+     "out": 0.08
     },
     {
      "type": "mono"
@@ -593,16 +783,60 @@
      "gain": 0.8
     },
     {
-     "type": "synth",
-     "inst": "square_lead",
-     "notes": "B4",
-     "dur": 0.14,
-     "vel": 0.5,
-     "gain": 0.45,
+     "type": "sfx",
+     "kind": "noise",
+     "at": 0.0,
+     "gain": 0.5,
+     "params": {
+      "dur": 0.06,
+      "color": "white",
+      "attack": 0.002
+     },
      "fx": [
       {
-       "type": "lowpass",
-       "cutoff": 1500
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 1700,
+       "end": 3800,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
+      }
+     ]
+    },
+    {
+     "type": "sfx",
+     "kind": "noise",
+     "at": 0.065,
+     "gain": 0.425,
+     "params": {
+      "dur": 0.07,
+      "color": "white",
+      "attack": 0.002
+     },
+     "fx": [
+      {
+       "type": "sweep",
+       "kind": "bandpass",
+       "start": 3400,
+       "end": 1600,
+       "q": 2.5
+      },
+      {
+       "type": "highpass",
+       "cutoff": 1500,
+       "order": 2
+      },
+      {
+       "type": "fade",
+       "out": 0.015
       }
      ]
     }
@@ -623,32 +857,25 @@
    "duration": 0.35,
    "layers": [
     {
-     "type": "synth",
-     "inst": "kalimba",
-     "notes": "E5",
-     "dur": 0.2,
-     "vel": 0.9
-    },
-    {
      "type": "drum",
-     "kind": "rim",
-     "gain": 0.3
+     "kind": "cajon",
+     "params": {
+      "stroke": "snare"
+     }
     },
     {
      "type": "sfx",
-     "kind": "sweep_up",
+     "kind": "zipper",
      "at": 0.02,
-     "gain": 0.55,
+     "gain": 0.6,
      "params": {
-      "start": 494,
-      "end": 1054,
-      "dur": 0.13,
-      "wave": "triangle"
+      "direction": "up",
+      "dur": 0.16
      },
      "fx": [
       {
        "type": "fade",
-       "out": 0.05
+       "out": 0.04
       }
      ]
     }
@@ -666,54 +893,52 @@
   },
   {
    "out": "hold_up.wav",
-   "duration": 0.75,
+   "duration": 0.45,
    "layers": [
     {
      "type": "drum",
-     "kind": "woodblock",
+     "kind": "cajon",
      "params": {
-      "tune": 900
-     },
-     "gain": 0.35
+      "stroke": "snare"
+     }
     },
     {
-     "type": "synth",
-     "inst": "accordion",
-     "notes": "E5",
-     "dur": 0.7,
-     "vel": 0.85,
+     "type": "sfx",
+     "kind": "zipper",
+     "at": 0.02,
+     "gain": 0.5,
+     "params": {
+      "direction": "up",
+      "dur": 0.16
+     },
      "fx": [
       {
-       "type": "tremolo",
-       "rate": 9,
-       "depth": 0.25
+       "type": "fade",
+       "out": 0.04
       }
      ]
     },
     {
      "type": "sfx",
-     "kind": "sweep_up",
-     "at": 0.02,
-     "gain": 0.5,
+     "kind": "whoosh",
+     "at": 0.1,
+     "gain": 0.7,
      "params": {
-      "start": 494,
-      "end": 1054,
-      "dur": 0.13,
-      "wave": "triangle"
+      "dur": 0.3,
+      "low": 500,
+      "high": 2200,
+      "direction": "up"
      },
      "fx": [
       {
-       "type": "fade",
-       "out": 0.05
+       "type": "bandpass",
+       "center": 1300,
+       "q": 0.8
       }
      ]
     }
    ],
    "fx": [
-    {
-     "type": "lowpass",
-     "cutoff": 4500
-    },
     {
      "type": "fade",
      "out": 0.15
@@ -741,18 +966,17 @@
     },
     {
      "type": "sfx",
-     "kind": "sweep_up",
+     "kind": "zipper",
+     "at": 0.0,
      "gain": 0.45,
      "params": {
-      "start": 220,
-      "end": 440,
-      "dur": 0.16,
-      "wave": "square"
+      "direction": "up",
+      "dur": 0.16
      },
      "fx": [
       {
-       "type": "lowpass",
-       "cutoff": 1500
+       "type": "fade",
+       "out": 0.04
       }
      ]
     }
@@ -773,32 +997,25 @@
    "duration": 0.35,
    "layers": [
     {
-     "type": "synth",
-     "inst": "kalimba",
-     "notes": "E5",
-     "dur": 0.2,
-     "vel": 0.9
-    },
-    {
      "type": "drum",
-     "kind": "rim",
-     "gain": 0.3
+     "kind": "cajon",
+     "params": {
+      "stroke": "snare"
+     }
     },
     {
      "type": "sfx",
-     "kind": "sweep_down",
+     "kind": "zipper",
      "at": 0.02,
-     "gain": 0.55,
+     "gain": 0.6,
      "params": {
-      "start": 1054,
-      "end": 494,
-      "dur": 0.13,
-      "wave": "triangle"
+      "direction": "down",
+      "dur": 0.16
      },
      "fx": [
       {
        "type": "fade",
-       "out": 0.05
+       "out": 0.04
       }
      ]
     }
@@ -816,54 +1033,52 @@
   },
   {
    "out": "hold_down.wav",
-   "duration": 0.75,
+   "duration": 0.45,
    "layers": [
     {
      "type": "drum",
-     "kind": "woodblock",
+     "kind": "cajon",
      "params": {
-      "tune": 900
-     },
-     "gain": 0.35
+      "stroke": "snare"
+     }
     },
     {
-     "type": "synth",
-     "inst": "accordion",
-     "notes": "E5",
-     "dur": 0.7,
-     "vel": 0.85,
+     "type": "sfx",
+     "kind": "zipper",
+     "at": 0.02,
+     "gain": 0.5,
+     "params": {
+      "direction": "down",
+      "dur": 0.16
+     },
      "fx": [
       {
-       "type": "tremolo",
-       "rate": 9,
-       "depth": 0.25
+       "type": "fade",
+       "out": 0.04
       }
      ]
     },
     {
      "type": "sfx",
-     "kind": "sweep_down",
-     "at": 0.02,
-     "gain": 0.5,
+     "kind": "whoosh",
+     "at": 0.1,
+     "gain": 0.7,
      "params": {
-      "start": 1054,
-      "end": 494,
-      "dur": 0.13,
-      "wave": "triangle"
+      "dur": 0.3,
+      "low": 500,
+      "high": 2200,
+      "direction": "up"
      },
      "fx": [
       {
-       "type": "fade",
-       "out": 0.05
+       "type": "bandpass",
+       "center": 1300,
+       "q": 0.8
       }
      ]
     }
    ],
    "fx": [
-    {
-     "type": "lowpass",
-     "cutoff": 4500
-    },
     {
      "type": "fade",
      "out": 0.15
@@ -891,18 +1106,17 @@
     },
     {
      "type": "sfx",
-     "kind": "sweep_down",
+     "kind": "zipper",
+     "at": 0.0,
      "gain": 0.45,
      "params": {
-      "start": 440,
-      "end": 220,
-      "dur": 0.16,
-      "wave": "square"
+      "direction": "down",
+      "dur": 0.16
      },
      "fx": [
       {
-       "type": "lowpass",
-       "cutoff": 1500
+       "type": "fade",
+       "out": 0.04
       }
      ]
     }
@@ -920,36 +1134,61 @@
   },
   {
    "out": "hold_loop.wav",
-   "duration": 1.05,
+   "duration": 2.0,
    "layers": [
     {
-     "type": "synth",
-     "inst": "harmonium",
-     "notes": "E4",
-     "dur": 1.4,
-     "vel": 0.7
+     "type": "sfx",
+     "kind": "noise",
+     "params": {
+      "dur": 2.3,
+      "color": "pink",
+      "attack": 0.01
+     },
+     "fx": [
+      {
+       "type": "bandpass",
+       "center": 1300,
+       "q": 2.0
+      }
+     ]
+    },
+    {
+     "type": "sfx",
+     "kind": "wind_howl",
+     "params": {
+      "dur": 2.3,
+      "gust": 0.15,
+      "seed": 3
+     },
+     "gain": 0.5,
+     "fx": [
+      {
+       "type": "highpass",
+       "cutoff": 500
+      }
+     ]
     }
    ],
    "fx": [
     {
      "type": "tremolo",
-     "rate": 6,
-     "depth": 0.3
+     "rate": 4,
+     "depth": 0.45
     },
     {
      "type": "lowpass",
-     "cutoff": 2500
+     "cutoff": 4000
     },
     {
      "type": "loop",
-     "crossfade": 0.1
+     "crossfade": 0.25
     },
     {
      "type": "mono"
     }
    ],
    "trim": false,
-   "normalize": -6
+   "max_loudness": -12
   },
   {
    "out": "click.wav",
