@@ -26,6 +26,8 @@ namespace RiftAccess.Core.Output
 
         public string BackendName { get; private set; } = "";
         public bool Ready => _backend != IntPtr.Zero;
+        public bool CanSpeak => Ready && _consecutiveErrors == 0 &&
+            (_features & (PrismNative.SupportsSpeak | PrismNative.SupportsOutput)) != 0;
 
         /// <summary>The backend the player asked for in the config: "Auto" or a Prism backend name.</summary>
         private string _preferred = "Auto";
@@ -105,8 +107,16 @@ namespace RiftAccess.Core.Output
                         IntPtr named = PrismNative.prism_registry_create(_ctx, id);
                         if (named != IntPtr.Zero)
                         {
-                            Adopt(named);
-                            return;
+                            // create_best returns an initialized backend. create by ID does not.
+                            int result = PrismNative.prism_backend_initialize(named);
+                            if (result == 0)
+                            {
+                                Adopt(named);
+                                return;
+                            }
+                            PrismNative.prism_backend_free(named);
+                            Plugin.LogWarning("Speech backend " + _preferred + " failed to initialize: " +
+                                              PrismNative.ErrorText(result));
                         }
                     }
                     Plugin.LogWarning("Speech backend \"" + _preferred + "\" is not available; falling back to the best one. " +

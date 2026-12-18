@@ -68,6 +68,9 @@ namespace RiftAccess.Core.Output
         internal static extern IntPtr prism_registry_create(IntPtr ctx, ulong id);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int prism_backend_initialize(IntPtr backend);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void prism_backend_free(IntPtr backend);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
