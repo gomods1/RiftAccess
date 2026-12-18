@@ -7,10 +7,9 @@ using UnityEngine.InputSystem.LowLevel;
 namespace RiftAccess.Gameplay
 {
     /// <summary>
-    /// Debug test player (Ctrl+F11 while Debug logging is on): plays using nothing but the mod's cues, like a blind
-    /// player. Each cue gives it a lane and the moment the sound starts; it presses that lane's key one cue lead
-    /// later, holds hold notes until the release cue, and forgets cues the mod cancels. If it clears a song, the
-    /// cues carried everything needed to play it. Keys go through the Input System like a real keyboard.
+    /// Debug input check (Ctrl+F11 with debug logging). Uses scheduled cue messages and the
+    /// announced hold duration. A perfect combo is not proof of accurate releases or audible
+    /// sound. Check scored hold segments and capture the process mix separately.
     /// </summary>
     internal static class CueBot
     {
@@ -46,7 +45,7 @@ namespace RiftAccess.Gameplay
         }
 
         /// <summary>A cue has been scheduled: lane, kind and the moment its key is due.</summary>
-        public static void OnCue(string id, int lane, int columns, string kind, float pressAt)
+        public static void OnCue(string id, int lane, int columns, string kind, float pressAt, float countedSeconds = 0f)
         {
             if (!Active) return;
             var key = LaneKey(lane, columns);
@@ -57,7 +56,9 @@ namespace RiftAccess.Gameplay
                 foreach (var p in Pending.Values) if (p.Key == key && p.Hold) p.ReleaseAt = pressAt;
                 return;
             }
-            Pending[id] = new Press { Key = key, At = pressAt, Hold = kind == "hold" };
+            var press = new Press { Key = key, At = pressAt, Hold = kind == "hold" };
+            if (press.Hold && countedSeconds > 0f) press.ReleaseAt = pressAt + countedSeconds;
+            Pending[id] = press;
         }
 
         /// <summary>The vibe ready chime played: press Space shortly after, as a player would.</summary>

@@ -50,7 +50,7 @@ namespace RiftAccess.Gameplay
                 bool dodge = hitIndicatorAction == BBHitIndicatorAction.Dodge;
                 // Pummel (boss stunned): any of up, left or right attacks; it comes without a direction. Cue it in the centre.
                 if (actionDirection == ActionDirection.None && hitIndicatorAction != BBHitIndicatorAction.Other) actionDirection = ActionDirection.Up;
-                Cue(actionDirection, lengthInSeconds, beat, dodge ? "dodge" : "tap", 0f);
+                Cue(actionDirection, lengthInSeconds, beat, dodge ? "dodge" : "tap");
             }
             catch (Exception ex) { Plugin.LogDebug("Boss cue: " + ex.Message); }
         }
@@ -60,6 +60,7 @@ namespace RiftAccess.Gameplay
         private static AccessTools.FieldRef<BeatmapPlayer, Beatmap> _activeBeatmap;
         private static Func<BeatmapPlayer, float> _beforeWindow;
         private static readonly HashSet<string> MgDone = new HashSet<string>();
+        private static readonly Dictionary<int, MinigameHold> Holds = new Dictionary<int, MinigameHold>();
         private static Beatmap _mgBeatmap;
         private static float _mgLastRel;
 
@@ -74,6 +75,7 @@ namespace RiftAccess.Gameplay
         {
             if (_mgPlayer == null)
             {
+                if (_mgBeatmap != null || Holds.Count != 0) ResetBeatmap(null);
                 if (UnityEngine.Time.unscaledTime < _nextSearch) return;
                 _nextSearch = UnityEngine.Time.unscaledTime + 0.5f;
                 _mgPlayer = UnityEngine.Object.FindObjectOfType<MinigameBeatmapPlayer>();
@@ -87,19 +89,48 @@ namespace RiftAccess.Gameplay
                 MgDone.Clear();
                 Plugin.LogInfo("Minigame found: cueing its moves");
             }
-            try { ScheduleMinigame(); }
+            try { HoldCalls.Begin(); ScheduleMinigame(); HoldCalls.Flush(); }
             catch (Exception ex) { Plugin.LogDebug("Minigame cues: " + ex.Message); }
         }
 
         public static bool InMinigame => _mgPlayer != null;
 
+        public static void PauseHolds()
+        {
+            foreach (var hold in Holds.Values) hold.Pause();
+        }
+
+        private static void ResetBeatmap(Beatmap bm)
+        {
+            foreach (var hold in Holds.Values) hold.Stop();
+            Holds.Clear();
+            MgDone.Clear();
+            _mgBeatmap = bm;
+            if (bm == null) return;
+            var events = bm.BeatmapEvents;
+            for (int i = 0; i < events.Count; i++)
+            {
+                var ev = events[i];
+                if (ev.type != "CheckInput") continue;
+                int beats = ev.GetFirstEventDataAsInt("HoldNoteLengthInBeats") ?? 0;
+                if (beats <= 0) continue;
+                string input = ev.GetFirstEventDataAsString("InputName") ?? "";
+                Holds.Add(i, new MinigameHold(beats, input, DirectionOf(input), "dir" + (++_botIds)));
+            }
+        }
+
         private static void ScheduleMinigame()
         {
             var bm = _activeBeatmap(_mgPlayer);
             float beat = _mgPlayer.BeatLengthInSeconds;
-            if (bm == null || beat <= 0f || !ModConfig.CuesEnabled.Value) return;
+            if (bm == null || !ModConfig.CuesEnabled.Value)
+            {
+                if (_mgBeatmap != null) ResetBeatmap(null);
+                return;
+            }
+            if (beat <= 0f || _mgPlayer.GetIsMusicPaused()) { PauseHolds(); return; }
             float rel = (_mgPlayer.FmodTimeCapsule.Time - _mgPlayer.CurrentBeatmapStartTime) / beat;
-            if (bm != _mgBeatmap || rel < _mgLastRel - 0.5f) { MgDone.Clear(); _mgBeatmap = bm; }
+            if (bm != _mgBeatmap || rel < _mgLastRel - 0.5f) ResetBeatmap(bm);
             _mgLastRel = rel;
             float window = _beforeWindow != null ? _beforeWindow(_mgPlayer) / beat : 0f;
             float lead = Math.Max(0f, ModConfig.LeadBeats.Value);
@@ -109,6 +140,11 @@ namespace RiftAccess.Gameplay
                 var ev = events[i];
                 if (ev.type != "CheckInput") continue;
                 float target = (float)ev.startBeatNumber + window;
+                if (Holds.TryGetValue(i, out var hold))
+                {
+                    hold.Update(_mgPlayer, target, rel, beat, lead);
+                    continue;
+                }
                 float secondsToPress = (target - rel) * beat;
                 if (secondsToPress < 0.1f) continue;
                 float secondsToCue = secondsToPress - lead * beat;
@@ -116,9 +152,8 @@ namespace RiftAccess.Gameplay
                 string key = i + "|" + Math.Round(target * 24f);
                 if (!MgDone.Add(key)) continue;
                 string input = ev.GetFirstEventDataAsString("InputName") ?? "";
-                int hold = ev.GetFirstEventDataAsInt("HoldNoteLengthInBeats") ?? 0;
-                Plugin.LogDebug($"minigame input {input} at beat {target:0.00} (hold {hold})");
-                Cue(DirectionOf(input), secondsToPress, beat, hold > 0 ? "hold" : "tap", hold > 0 ? hold * beat : 0f);
+                Plugin.LogDebug($"minigame input {input} at beat {target:0.00}");
+                Cue(DirectionOf(input), secondsToPress, beat, "tap");
             }
         }
 
@@ -131,10 +166,10 @@ namespace RiftAccess.Gameplay
             return ActionDirection.Mid;
         }
 
-        private static void Cue(ActionDirection dir, float secondsToPress, float beatLength, string kind, float holdSeconds)
+        private static void Cue(ActionDirection dir, float secondsToPress, float beatLength, string kind)
         {
             if (!ModConfig.CuesEnabled.Value || dir == ActionDirection.None) return;
-            float latency = ModConfig.TimingOffsetMs.Value / 1000f - (LatencyManager.AudioLatencyOffset - LatencyManager.VideoLatencyOffset);
+            float latency = LaneCues.TimingCorrection;
             float lead = Math.Max(0f, ModConfig.LeadBeats.Value) * Math.Max(0.05f, beatLength);
             float delay = Math.Max(0f, secondsToPress - lead + latency);
             float vol = ModConfig.CueVolume.Value / 100f;
@@ -158,18 +193,8 @@ namespace RiftAccess.Gameplay
                 CuePlayer.Play(kind + "_" + side, delay, pan, vol, pitch);
                 var key = d == ActionDirection.Left ? UnityEngine.InputSystem.Key.LeftArrow : d == ActionDirection.Right ? UnityEngine.InputSystem.Key.RightArrow
                         : d == ActionDirection.Down ? UnityEngine.InputSystem.Key.DownArrow : UnityEngine.InputSystem.Key.UpArrow;
-                CueBot.OnDirection("dir" + (++_botIds), key, UnityEngine.Time.unscaledTime + secondsToPress, holdSeconds);
+                CueBot.OnDirection("dir" + (++_botIds), key, UnityEngine.Time.unscaledTime + secondsToPress, 0f);
                 if (ModConfig.HitClick.Value) CuePlayer.Play("click", Math.Max(0f, secondsToPress + latency), pan, vol * 0.6f, pitch);
-                string rel = CuePlayer.Has("release_" + side) ? "release_" + side : "release_mid";
-                if (holdSeconds > 0f && ModConfig.HoldTone.Value)
-                {
-                    float loopPitch = d == ActionDirection.Up ? 1.26f : d == ActionDirection.Down ? 0.79f
-                                    : d == ActionDirection.Left ? LaneCues.LoopPitch(0, 3) : d == ActionDirection.Right ? LaneCues.LoopPitch(2, 3) : 1f;
-                    float from = Math.Max(0f, secondsToPress + latency);
-                    CuePlayer.PlayLoop("hold_loop", from, from + holdSeconds, pan, vol * 0.7f, loopPitch);
-                }
-                if (holdSeconds > 0f && ModConfig.HoldReleaseCue.Value)
-                    CuePlayer.Play(rel, Math.Max(0f, secondsToPress + holdSeconds + latency), pan, vol, pitch);
             }
             Plugin.LogDebug($"direction cue {kind} {dir} press in {secondsToPress:0.000}s, cue in {delay:0.000}s");
         }
