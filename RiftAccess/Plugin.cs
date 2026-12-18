@@ -16,7 +16,7 @@ namespace RiftAccess
     {
         public const string Guid = "gomods.riftaccess";
         public const string Name = "Rift Access";
-        public const string Version = "0.3.0";
+        public const string Version = "0.3.1";
 
         internal static Plugin Instance { get; private set; }
         internal static string PluginDir { get; private set; }
