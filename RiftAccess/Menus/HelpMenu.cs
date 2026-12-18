@@ -16,7 +16,10 @@ namespace RiftAccess.Menus
         private static readonly List<Action> Sounds = new List<Action>();
         private static int _index;
         private static readonly List<CuePlayer.Scheduled> Playing = new List<CuePlayer.Scheduled>();
-        private static FMOD.Channel? _loop;
+        private static FMOD.Channel? _loop, _scratch;
+        private static int _shortHold, _longHold;
+        private static string _exampleCall;
+        private static float _callAt;
 
         private static void Cue(string name, int lane, float delay = 0f, float pitch = 1f)
         {
@@ -28,10 +31,44 @@ namespace RiftAccess.Menus
         /// <summary>Stops the guide's own sounds that have not started (never the song's cues).</summary>
         private static void StopGuide()
         {
+            _exampleCall = null;
             foreach (var h in Playing) CuePlayer.Cancel(h);
             Playing.Clear();
+            CuePlayer.Stop(_scratch);
+            _scratch = null;
             CuePlayer.Stop(_loop);
             _loop = null;
+        }
+
+        private static void HoldExample(int beats, int lane)
+        {
+            const float beat = 0.5f;
+            float lead = Math.Max(0f, ModConfig.LeadBeats.Value);
+            string side = !ModConfig.LanePitch.Value || lane == 1 ? "mid" : lane == 0 ? "left" : "right";
+            float pan = (lane - 1) * ModConfig.PanWidth.Value / 100f;
+            bool preview = HoldCues.CanCount(side);
+            var pattern = new HoldPattern(0f, lead, beats, HoldCalls.Enabled);
+            float drum = 0.25f + (preview ? pattern.PreviewBeats * beat : 0f);
+            float press = drum + lead * beat;
+            float end = press + beats * beat;
+            if (preview) _scratch = HoldCues.Scratch(side, pan, .25f, drum, beat, false);
+            if (pattern.Announce && _scratch.HasValue)
+            {
+                _exampleCall = HoldCalls.Describe(HoldCalls.LaneName(lane, 3), beats);
+                _callAt = UnityEngine.Time.unscaledTime + .25f;
+            }
+            Cue("hold_" + side, lane, drum);
+            if (ModConfig.HitClick.Value)
+            {
+                var h = CuePlayer.Play("click", press, pan, ModConfig.CueVolume.Value / 100f * 0.6f);
+                if (h != null) Playing.Add(h);
+            }
+            _loop = HoldCues.Air(side, pan, press, end, beat);
+            if (ModConfig.HoldReleaseCue.Value)
+            {
+                var h = CuePlayer.Play(HoldCues.Release(side), end, pan, ModConfig.CueVolume.Value / 100f * .8f);
+                if (h != null) Playing.Add(h);
+            }
         }
 
         private static void AddSoundGuide()
@@ -44,13 +81,15 @@ namespace RiftAccess.Menus
             Add("snd.mid", () => Cue("tap_" + L(1), 1));
             Add("snd.right", () => Cue("tap_" + L(2), 2));
             Add("snd.all", () => { Cue("tap_" + L(0), 0); Cue("tap_" + L(1), 1); Cue("tap_" + L(2), 2); });
-            Add("snd.hold", () =>
+            _shortHold = Lines.Count;
+            Lines.Add(Loc.F(HoldCues.CanCount("mid") ? "snd.hold" : "snd.holdoff", ModConfig.LeadText(ModConfig.LeadBeats.Value)));
+            Sounds.Add(() => HoldExample(3, 1));
+            _longHold = -1;
+            if (HoldCues.CanCount(L(0)))
             {
-                Cue("hold_" + L(1), 1);
-                if (ModConfig.HoldTone.Value)
-                    _loop = CuePlayer.PlayLoop("hold_loop", 0.5f, 2.0f, 0f, ModConfig.CueVolume.Value / 100f * 0.7f);
-                if (ModConfig.HoldReleaseCue.Value) Cue("release_" + L(1), 1, 2.0f);
-            });
+                _longHold = Lines.Count;
+                Add(HoldCalls.Enabled ? "snd.holdlong" : "snd.holdquiet", () => HoldExample(9, 0));
+            }
             Add("snd.heart", () => Cue((ModConfig.HealthItemCue.Value ? "heart_" : "tap_") + L(2), 2));
             Add("snd.dodge", () => { Cue("dodge_left", 0); Cue("dodge_right", 2, 0.5f); });
             Add("snd.up", () => Cue("tap_up", 1));
@@ -65,6 +104,12 @@ namespace RiftAccess.Menus
         {
             StopGuide();
             Speech.Say((atEnd ? Loc.T("help.end") + " " : "") + Lines[_index], true);
+            // The learner needs an uninterrupted count. Wait for Space on both hold examples.
+            if (_index != _shortHold && _index != _longHold) PlayFocused();
+        }
+
+        private static void PlayFocused()
+        {
             try { Sounds[_index]?.Invoke(); } catch (Exception ex) { Plugin.LogDebug("Sound guide: " + ex.Message); }
         }
 
@@ -113,7 +158,17 @@ namespace RiftAccess.Menus
                 Speech.Say(Loc.T("help.closed"), true);
                 return;
             }
-            if (KeyInput.WasPressed(Key.DownArrow))
+            if (KeyInput.WasPressed(Key.H))
+            {
+                _index = _shortHold;
+                Read(false);
+            }
+            else if (KeyInput.WasPressed(Key.Space))
+            {
+                StopGuide();
+                PlayFocused();
+            }
+            else if (KeyInput.WasPressed(Key.DownArrow))
             {
                 if (_index < Lines.Count - 1) _index++;
                 Read(_index == Lines.Count - 1);
@@ -122,6 +177,11 @@ namespace RiftAccess.Menus
             {
                 if (_index > 0) _index--;
                 Read(false);
+            }
+            if (_exampleCall != null && UnityEngine.Time.unscaledTime >= _callAt)
+            {
+                Speech.Say(_exampleCall);
+                _exampleCall = null;
             }
         }
     }
